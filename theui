@@ -1028,6 +1028,8 @@ do
                 Fading = false,
                 State = false,
                 Visible = true,
+                AvatarLoaded = false,
+                AvatarReplacedDrawings = {},
                 Drawings = {},
                 Components = {
                     Box = {
@@ -1169,8 +1171,8 @@ do
             local healthvalue
             local boxoutline
             --
-            function window.VisualPreview:UpdateHealthBar()
-                window.VisualPreview.HealthBarFade = window.VisualPreview.HealthBarFade + 0.015
+            function window.VisualPreview:UpdateHealthBar(deltaTime)
+                window.VisualPreview.HealthBarFade = window.VisualPreview.HealthBarFade + ((deltaTime or (1 / 60)) * 0.3)
                 local Smoothened = (math.acos(math.cos(window.VisualPreview.HealthBarFade * math.pi)) / math.pi)
                 local Size = (healthbaroutline.Size.Y - 2) * Smoothened
                 local Color = ColorLerp(Smoothened, window.VisualPreview.Color1, window.VisualPreview.Color2)
@@ -1241,7 +1243,7 @@ do
                     [esppreview_visiblebutton] = true,
                 }
                 for Drawing in pairs(self.Drawings) do
-                    Drawing.Visible = self.Visible or header[Drawing] == true
+                    Drawing.Visible = (self.Visible and self.AvatarReplacedDrawings[Drawing] ~= true) or header[Drawing] == true
                 end
                 esppreview_visiblebutton.Text = self.Visible and "−" or "+"
             end
@@ -1365,6 +1367,16 @@ do
                     Position = utility:Position(0, (46/2), 0, (40/2), preview_box),
                     Color = Color3.fromRGB(255, 255, 255),
                     Transparency = 0
+                }, window.VisualPreview.Drawings)
+                window.VisualPreview.AvatarReplacedDrawings[preview_character] = true
+                -- The user's own Roblox avatar replaces the sample figure when its thumbnail loads.
+                local avatarHeight = preview_character.Size.Y * 0.78
+                local avatarTop = (preview_character.Size.Y - avatarHeight) / 2
+                window.VisualPreview.AvatarImage = utility:Create("Image", {Vector2.new(46/2, (40/2) + avatarTop), preview_box}, {
+                    Size = utility:Size(1, -46, 0.78, 0, preview_box),
+                    Position = utility:Position(0, 46/2, 0, (40/2) + avatarTop, preview_box),
+                    Visible = false,
+                    ZIndex = 55,
                 }, window.VisualPreview.Drawings)
                 --
                 do -- Chams
@@ -1551,9 +1563,42 @@ do
                 --
                 window.VisualPreview.Drawings = NewDrawings
             end
-            utility:Connection(rs.RenderStepped, function()
+            task.spawn(function()
+                local ok, err = pcall(function()
+                    local endpoint = "https://thumbnails.roblox.com/v1/users/avatar?userIds=" .. tostring(localplayer.UserId) .. "&size=420x420&format=Png&isCircular=false"
+                    local imageUrl
+                    for attempt = 1, 5 do
+                        local response = hs:JSONDecode(game:HttpGet(endpoint))
+                        local avatar = response and response.data and response.data[1]
+                        if avatar and avatar.state == "Completed" and avatar.imageUrl then
+                            imageUrl = avatar.imageUrl
+                            break
+                        end
+                        task.wait(0.8)
+                    end
+                    assert(imageUrl, "Avatar thumbnail is not ready")
+                    window.VisualPreview.AvatarImage.Data = game:HttpGet(imageUrl)
+                end)
+                if ok then
+                    window.VisualPreview.AvatarLoaded = true
+                    for _, componentSet in pairs({window.VisualPreview.Components.Chams, window.VisualPreview.Components.Skeleton}) do
+                        for _, group in pairs(componentSet) do
+                            for _, drawing in pairs(group) do
+                                if drawing then
+                                    window.VisualPreview.AvatarReplacedDrawings[drawing] = true
+                                    drawing.Visible = false
+                                end
+                            end
+                        end
+                    end
+                    window.VisualPreview.AvatarImage.Visible = window.VisualPreview.Visible
+                else
+                    warn("[Gamesneeze] Avatar preview unavailable: " .. tostring(err))
+                end
+            end)
+            utility:Connection(rs.RenderStepped, function(deltaTime)
                 if window.VisualPreview.Visible and healthbar and healthbaroutline and healthvalue then
-                    window.VisualPreview:UpdateHealthBar()
+                    window.VisualPreview:UpdateHealthBar(deltaTime)
                 end
             end)
         end
@@ -4680,6 +4725,7 @@ do
         local disable = info.disable or info.Disable or info.disabled or info.disabled or false
         local decimals = info.decimals or info.Decimals or 1
         decimals = 1 / decimals
+        local step = info.step or info.Step or info.increment or info.Increment or (1 / decimals)
         local pointer = info.pointer or info.Pointer or info.flag or info.Flag or nil
         local callback = info.callback or info.callBack or info.Callback or info.CallBack or function()end
         def = math.clamp(def, min, max)
@@ -4774,6 +4820,33 @@ do
             OutlineColor = "textborder",
             Color = "textcolor"
         }
+        -- Small, clickable -/+ controls show the direction of adjustment and step the value.
+        local minusBounds = utility:GetTextBounds("-", 10, theme.font)
+        local plusBounds = utility:GetTextBounds("+", 10, theme.font)
+        local slider_minus = utility:Create("TextLabel", {
+            Vector2.new(4, (slider_outline.Size.Y - minusBounds.Y) / 2), slider_outline
+        }, {
+            Text = "-",
+            Size = 10,
+            Font = theme.font,
+            Color = theme.textdark,
+            OutlineColor = theme.textborder,
+            Position = utility:Position(0, 4, 0, (slider_outline.Size.Y - minusBounds.Y) / 2, slider_outline),
+            Visible = page.open
+        }, section.visibleContent)
+        local slider_plus = utility:Create("TextLabel", {
+            Vector2.new(slider_outline.Size.X - plusBounds.X - 4, (slider_outline.Size.Y - plusBounds.Y) / 2), slider_outline
+        }, {
+            Text = "+",
+            Size = 10,
+            Font = theme.font,
+            Color = theme.textdark,
+            OutlineColor = theme.textborder,
+            Position = utility:Position(1, -plusBounds.X - 4, 0, (slider_outline.Size.Y - plusBounds.Y) / 2, slider_outline),
+            Visible = page.open
+        }, section.visibleContent)
+        library.colors[slider_minus] = { OutlineColor = "textborder", Color = "textdark" }
+        library.colors[slider_plus] = { OutlineColor = "textborder", Color = "textdark" }
         --
         utility:LoadImage(slider__gradient, "gradient", "https://i.imgur.com/5hmlrjX.png")
         --
@@ -4807,9 +4880,15 @@ do
         slider:Set(def)
         --
         library.began[#library.began + 1] = function(Input)
-            if Input.UserInputType == Enum.UserInputType.MouseButton1 and slider_outline.Visible and window.isVisible and page.open and utility:MouseOverDrawing({section.section_frame.Position.X, section.section_frame.Position.Y + slider.axis, section.section_frame.Position.X + section.section_frame.Size.X, section.section_frame.Position.Y + slider.axis + (name and 29 or 14)}) and not window:IsOverContent() then
-                slider.holding = true
-                slider:Refresh()
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 and slider_outline.Visible and window.isVisible and page.open and utility:MouseOverDrawing({slider_outline.Position.X, slider_outline.Position.Y, slider_outline.Position.X + slider_outline.Size.X, slider_outline.Position.Y + slider_outline.Size.Y}) and not window:IsOverContent() then
+                if utility:MouseOverDrawing({slider_minus.Position.X, slider_minus.Position.Y, slider_minus.Position.X + minusBounds.X, slider_minus.Position.Y + minusBounds.Y}) then
+                    slider:Set(slider.current - step)
+                elseif utility:MouseOverDrawing({slider_plus.Position.X, slider_plus.Position.Y, slider_plus.Position.X + plusBounds.X, slider_plus.Position.Y + plusBounds.Y}) then
+                    slider:Set(slider.current + step)
+                else
+                    slider.holding = true
+                    slider:Refresh()
+                end
             end
         end
         --
