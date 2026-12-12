@@ -1,0 +1,164 @@
+--[[
+    Shows where players are aiming.
+    Red = aiming at you = danger
+    Green = aiming away from you = safe
+
+
+    Not fully made by me it was broken and I fixed it. 
+]]
+
+-- Services
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
+-- Variables
+local Terrain = Workspace.Terrain
+local LocalPlayer = Players.LocalPlayer
+local LocalMouse = LocalPlayer:GetMouse()
+local Beams = {}
+
+local Colours = {
+    At = ColorSequence.new(Color3.new(1, 0, 0), Color3.new(1, 0, 0)),
+    Away = ColorSequence.new(Color3.new(0, 1, 0), Color3.new(0, 1, 0)),
+}
+
+local function IsBeamHit(Beam, MousePos)
+    local Character = LocalPlayer.Character
+    local EndAttachment = Beam.Attachment1
+    local StartAttachment = Beam.Attachment0
+
+    if not EndAttachment or not StartAttachment then
+        return
+    end
+
+    local Origin = StartAttachment.WorldPosition
+    local Direction = MousePos - Origin
+
+    local RaycastParams = RaycastParams.new()
+    RaycastParams.FilterType = Enum.RaycastFilterType.Exclude
+    RaycastParams.FilterDescendantsInstances = {
+        Character,
+        Workspace.CurrentCamera,
+    }
+
+    local RaycastResult = Workspace:Raycast(Origin, Direction * 2, RaycastParams)
+
+    if not RaycastResult then
+        Beam.Color = Colours.Away
+        EndAttachment.WorldPosition = MousePos
+        return
+    end
+
+    if Character then
+        Beam.Color = RaycastResult.Instance:IsDescendantOf(Character)
+            and Colours.At
+            or Colours.Away
+    else
+        Beam.Color = Colours.Away
+    end
+
+    EndAttachment.WorldPosition = RaycastResult.Position
+end
+
+local function CreateBeam(Character)
+    local Head = Character:WaitForChild("Head")
+    local FaceAttachment = Head:WaitForChild("FaceCenterAttachment")
+
+    local Beam = Instance.new("Beam")
+    Beam.Parent = Character
+    Beam.Attachment0 = FaceAttachment
+    Beam.Enabled = Character:FindFirstChild("GunScript", true) ~= nil
+    Beam.Width0 = 0.1
+    Beam.Width1 = 0.1
+
+    table.insert(Beams, Beam)
+    return Beam
+end
+
+local function OnCharacter(Character, Player)
+    if not Character then
+        return
+    end
+
+    local MousePos
+    if Player ~= LocalPlayer then
+        MousePos = Character
+            :WaitForChild("BodyEffects")
+            :WaitForChild("MousePos")
+    end
+
+    local Beam = CreateBeam(Character)
+
+    local EndAttachment = Instance.new("Attachment")
+    EndAttachment.Parent = Terrain
+    Beam.Attachment1 = EndAttachment
+
+    local UpdateConnection
+
+    if Player == LocalPlayer then
+        local function UpdateOwnAim()
+            if not Character.Parent then
+                if UpdateConnection then
+                    UpdateConnection:Disconnect()
+                end
+                EndAttachment:Destroy()
+                return
+            end
+
+            IsBeamHit(Beam, LocalMouse.Hit.Position)
+        end
+
+        UpdateOwnAim()
+        UpdateConnection = RunService.RenderStepped:Connect(UpdateOwnAim)
+    else
+        local function UpdateOtherAim()
+            if Character.Parent then
+                IsBeamHit(Beam, MousePos.Value)
+            end
+        end
+
+        UpdateOtherAim()
+        UpdateConnection = MousePos.Changed:Connect(UpdateOtherAim)
+    end
+
+    Character.DescendantAdded:Connect(function(Descendant)
+        if Descendant.Name == "GunScript" then
+            Beam.Enabled = true
+        end
+    end)
+
+    Character.DescendantRemoving:Connect(function(Descendant)
+        if Descendant.Name == "GunScript" then
+            Beam.Enabled = false
+        end
+    end)
+
+    Character.Destroying:Connect(function()
+        if UpdateConnection then
+            UpdateConnection:Disconnect()
+        end
+
+        if EndAttachment.Parent then
+            EndAttachment:Destroy()
+        end
+    end)
+end
+
+
+local function OnPlayer(Player)
+    if Player.Character then
+        OnCharacter(Player.Character, Player)
+    end
+
+    Player.CharacterAdded:Connect(function(Character)
+        OnCharacter(Character, Player)
+    end)
+end
+
+
+for _, Player in ipairs(Players:GetPlayers()) do
+    OnPlayer(Player)
+end
+
+Players.PlayerAdded:Connect(OnPlayer)
