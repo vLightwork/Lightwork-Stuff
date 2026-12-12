@@ -1611,11 +1611,14 @@ do
             local config = {}
             --
             for i,v in pairs(library.pointers) do
-                if typeof(v:Get()) == "table" and v:Get().Transparency then
-                    local hue, sat, val = v:Get().Color:ToHSV()
-                    config[i] = {Color = {hue, sat, val}, Transparency = v:Get().Transparency}
+                local value = v:Get()
+                if typeof(value) == "Color3" and type(v.current) == "table" then
+                    config[i] = {__kind = "Colorpicker", HSV = {v.current[1], v.current[2], v.current[3], v.current[4] or 0}}
+                elseif typeof(value) == "table" and value.Transparency then
+                    local hue, sat, val = value.Color:ToHSV()
+                    config[i] = {Color = {hue, sat, val}, Transparency = value.Transparency}
                 else
-                    config[i] = v:Get()
+                    config[i] = value
                 end
             end
             --
@@ -1627,7 +1630,11 @@ do
             --
             for i,v in pairs(config) do
                 if library.pointers[i] then
-                    library.pointers[i]:Set(v)
+                    if typeof(v) == "table" and v.__kind == "Colorpicker" and type(v.HSV) == "table" then
+                        library.pointers[i]:Set(v.HSV)
+                    else
+                        library.pointers[i]:Set(v)
+                    end
                 end
             end
         end
@@ -1789,9 +1796,9 @@ do
             --
             local text_bounds = utility:GetTextBounds(watermark_name, theme.textsize, theme.font)
             --
-            local watermark_outline = utility:Create("Frame", {Vector2.new(100,38/2-10)}, {
+            local watermark_outline = utility:Create("Frame", {Vector2.new(10,10)}, {
                 Size = utility:Size(0, text_bounds.X+20, 0, 21),
-                Position = utility:Position(0, 100, 0, 38/2-10),
+                Position = utility:Position(0, 10, 0, 10),
                 Hidden = true,
                 ZIndex = 60,
                 Color = theme.outline,
@@ -3773,6 +3780,13 @@ do
             OutlineColor = "textborder",
             Color = "textcolor"
         }
+        label.Instance = label_title
+        function label:Set(text)
+            label_title.Text = tostring(text)
+        end
+        function label:Get()
+            return label_title.Text
+        end
         --
         if pointer and tostring(pointer) ~= "" and tostring(pointer) ~= " " and not library.pointers[tostring(pointer)] then
             library.pointers[tostring(pointer)] = label
