@@ -69,8 +69,8 @@ local theme = {
 	textdark = Color3.fromRGB(157, 161, 176),
 	textborder = Color3.fromRGB(11, 12, 16),
 	cursoroutline = Color3.fromRGB(11, 12, 16),
-    font = 2,
-    textsize = 13
+    font = 0,
+    textsize = 14
 }
 -- // utility Functions
 do
@@ -128,7 +128,7 @@ do
             local text = Drawing.new("Text")
             text.Font = 3
             text.Visible = true
-            text.Outline = true
+            text.Outline = false
             text.Center = false
             text.Color = Color3.fromRGB(255,255,255)
             text.ZIndex = 50
