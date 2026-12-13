@@ -1369,15 +1369,8 @@ do
                     Transparency = 0
                 }, window.VisualPreview.Drawings)
                 window.VisualPreview.AvatarReplacedDrawings[preview_character] = true
-                -- The user's own Roblox avatar replaces the sample figure when its thumbnail loads.
-                local avatarHeight = preview_character.Size.Y * 0.78
-                local avatarTop = (preview_character.Size.Y - avatarHeight) / 2
-                window.VisualPreview.AvatarImage = utility:Create("Image", {Vector2.new(46/2, (40/2) + avatarTop), preview_box}, {
-                    Size = utility:Size(1, -46, 0.78, 0, preview_box),
-                    Position = utility:Position(0, 46/2, 0, (40/2) + avatarTop, preview_box),
-                    Visible = false,
-                    ZIndex = 55,
-                }, window.VisualPreview.Drawings)
+                -- The active loader renders the live 3D avatar in this box; no thumbnail image is loaded here.
+                window.VisualPreview.AvatarImage = nil
                 --
                 do -- Chams
                     for Index = 1, 2 do
@@ -1563,39 +1556,6 @@ do
                 --
                 window.VisualPreview.Drawings = NewDrawings
             end
-            task.spawn(function()
-                local ok, err = pcall(function()
-                    local endpoint = "https://thumbnails.roblox.com/v1/users/avatar?userIds=" .. tostring(localplayer.UserId) .. "&size=420x420&format=Png&isCircular=false"
-                    local imageUrl
-                    for attempt = 1, 5 do
-                        local response = hs:JSONDecode(game:HttpGet(endpoint))
-                        local avatar = response and response.data and response.data[1]
-                        if avatar and avatar.state == "Completed" and avatar.imageUrl then
-                            imageUrl = avatar.imageUrl
-                            break
-                        end
-                        task.wait(0.8)
-                    end
-                    assert(imageUrl, "Avatar thumbnail is not ready")
-                    window.VisualPreview.AvatarImage.Data = game:HttpGet(imageUrl)
-                end)
-                if ok then
-                    window.VisualPreview.AvatarLoaded = true
-                    for _, componentSet in pairs({window.VisualPreview.Components.Chams, window.VisualPreview.Components.Skeleton}) do
-                        for _, group in pairs(componentSet) do
-                            for _, drawing in pairs(group) do
-                                if drawing then
-                                    window.VisualPreview.AvatarReplacedDrawings[drawing] = true
-                                    drawing.Visible = false
-                                end
-                            end
-                        end
-                    end
-                    window.VisualPreview.AvatarImage.Visible = window.VisualPreview.Visible
-                else
-                    warn("[Gamesneeze] Avatar preview unavailable: " .. tostring(err))
-                end
-            end)
             utility:Connection(rs.RenderStepped, function(deltaTime)
                 if window.VisualPreview.Visible and healthbar and healthbaroutline and healthvalue then
                     window.VisualPreview:UpdateHealthBar(deltaTime)
