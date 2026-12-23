@@ -1,5 +1,4 @@
 
-
 local Menu = {}
 local __Menu = {}
 local Tabs = {}
@@ -171,7 +170,7 @@ local function UpdateSelected(Frame, Item, Offset)
   Selected = {Frame = nil, Item = nil, Offset = UDim2.new()}
   if Frame and Item then
     Selected = {Frame = Frame, Item = Item, Offset = Offset or UDim2.new()}
-    Frame.ZIndex = 20
+    Frame.ZIndex = 100
     Frame.Visible = true
     Frame.Parent = Menu.Screen
     Frame.Position = UDim2.fromOffset(Item.AbsolutePosition.X, Item.AbsolutePosition.Y) + Selected.Offset
@@ -211,6 +210,8 @@ end
 Menu.Screen = Instance.new("ScreenGui")
 Menu.Screen.Name = "CelestialUI"
 Menu.Screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+Menu.Screen.IgnoreGuiInset = true
+Menu.Screen.ResetOnSpawn = false
 protect_gui(Menu.Screen, CoreGui)
 Menu.ScreenSize = Menu.Screen.AbsoluteSize
 
@@ -683,7 +684,7 @@ end
 
 function Menu.CheckBox(TabName, ContainerName, Name, Boolean, Callback, ToolTip)
   local Container = GetContainer(TabName, ContainerName)
-  local Label = CreateLabel(Container.self, "CheckBox", Name, UDim2.new(1, -20, 0, 15), UDim2.new())
+  local Label = CreateLabel(Container.self, "CheckBox", Name, UDim2.new(1, -30, 0, 15), UDim2.fromOffset(14, 0))
   local Button = Instance.new("TextButton")
   local Item = {self = Label, Name = Name, Class = "CheckBox", Tab = TabName, Container = ContainerName, Index = #Items + 1, Value = Boolean == true, Callback = type(Callback) == "function" and Callback or function() end, Flag = FlagKey(TabName, ContainerName, Name)}
   Button.BackgroundColor3 = Item.Value and Menu.Accent or Menu.ItemColor
@@ -713,7 +714,7 @@ end
 
 function Menu.Hotkey(TabName, ContainerName, Name, Key, Callback, ToolTip)
   local Container = GetContainer(TabName, ContainerName)
-  local Label = CreateLabel(Container.self, "Hotkey", Name, UDim2.new(1, -20, 0, 15), UDim2.new())
+  local Label = CreateLabel(Container.self, "Hotkey", Name, UDim2.new(1, -30, 0, 15), UDim2.fromOffset(14, 0))
   local Button = Instance.new("TextButton")
   local Popup = Instance.new("Frame")
   local ToggleBtn = Instance.new("TextButton")
@@ -956,7 +957,7 @@ function Menu.ColorPicker(TabName, ContainerName, Name, Color, Alpha, Callback, 
   Button.Size = UDim2.fromOffset(20, 8)
   Button.Text = ""
   Button.Parent = Label
-  Button.MouseButton1Click:Connect(function() UpdateSelected(Popup, Button, UDim2.fromOffset(20, 12)) end)
+  Button.MouseButton1Click:Connect(function() UpdateSelected(Popup, Button, UDim2.fromOffset(0, 12)) end)
 
   Popup.Visible = false
   Popup.BackgroundColor3 = Menu.ItemColor
@@ -1794,22 +1795,29 @@ function Menu.Watermark()
   Frame.BackgroundColor3 = Menu.MainColor
   Frame.BorderColor3 = Menu.OutlineColor
   Frame.BorderMode = Enum.BorderMode.Inset
-  Frame.Size = UDim2.fromOffset(250, 20)
+  Frame.AutomaticSize = Enum.AutomaticSize.XY
+  Frame.Size = UDim2.fromOffset(0, 22)
   Frame.Position = UDim2.fromOffset(math.max(10, Menu.ScreenSize.X - 260), 10)
   Frame.Visible = false
   Frame.Parent = Menu.Screen
   CreateStroke(Frame, Menu.OutlineColor, 1)
-  CreateLine(Frame, UDim2.new(0, 245, 0, 1), UDim2.new(0, 2, 0, 15))
+  local WaterLine = CreateLine(Frame, UDim2.new(1, -10, 0, 1), UDim2.new(0, 5, 1, -4))
   SetDraggable(Frame)
   Title.BackgroundTransparency = 1
-  Title.Position = UDim2.new(0, 5, 0, 2)
-  Title.Size = UDim2.new(1, -10, 0, 15)
+  Title.Position = UDim2.new(0, 6, 0, 3)
+  Title.AutomaticSize = Enum.AutomaticSize.X
+  Title.Size = UDim2.new(0, 0, 0, 15)
   Title.Font = Menu.Font
   Title.Text = ""
   Title.TextColor3 = Menu.FontColor
   Title.TextSize = 14
   Title.RichText = true
   Title.Parent = Frame
+  local pad = Instance.new("UIPadding")
+  pad.PaddingRight = UDim.new(0, 10)
+  pad.PaddingBottom = UDim.new(0, 6)
+  pad.Parent = Frame
+  AddEventListener(Title, function() if Title.Parent then Title.TextColor3 = Menu.FontColor; Title.Font = Menu.Font end end)
   AddEventListener(Frame, function() if Frame.Parent then Frame.BackgroundColor3 = Menu.MainColor end end)
   function Watermark:Update(Text) Title.Text = tostring(Text) end
   function Watermark:SetVisible(Visible) Frame.Visible = Visible == true end
@@ -2086,6 +2094,8 @@ function Menu:Init()
   end)
   RunService.RenderStepped:Connect(function()
     Menu.ScreenSize = Menu.Screen.AbsoluteSize
+    if Menu.ScreenSize.X < 2 or Menu.ScreenSize.Y < 2 then return end
+
     Menu_Frame.Position = UDim2.fromOffset(
       math.clamp(Menu_Frame.AbsolutePosition.X, 0, math.max(0, Menu.ScreenSize.X - Menu_Frame.AbsoluteSize.X)),
       math.clamp(Menu_Frame.AbsolutePosition.Y, -36, math.max(-36, Menu.ScreenSize.Y - Menu_Frame.AbsoluteSize.Y))
@@ -2093,9 +2103,20 @@ function Menu:Init()
 
     local SelectedFrame = Selected.Frame
     local SelectedItem = Selected.Item
-    if SelectedFrame and SelectedItem and SelectedFrame.Parent then
+    if SelectedFrame and SelectedItem and SelectedFrame.Parent and SelectedItem.Parent then
       -- FIX: follow anchor item (dropdown/picker no longer jumps to top-left)
-      SelectedFrame.Position = UDim2.fromOffset(SelectedItem.AbsolutePosition.X, SelectedItem.AbsolutePosition.Y) + (Selected.Offset or UDim2.new())
+      local pos = SelectedItem.AbsolutePosition
+      local off = Selected.Offset or UDim2.new()
+      local x = pos.X + off.X.Offset
+      local y = pos.Y + off.Y.Offset
+      local size = SelectedFrame.AbsoluteSize
+      if size.X > 0 and size.Y > 0 then
+        local maxX = math.max(0, Menu.ScreenSize.X - size.X)
+        local maxY = math.max(0, Menu.ScreenSize.Y - size.Y)
+        SelectedFrame.Position = UDim2.fromOffset(math.clamp(x, 0, maxX), math.clamp(y, 0, maxY))
+      else
+        SelectedFrame.Position = UDim2.fromOffset(x, y)
+      end
     end
 
     if Scaling.True then
